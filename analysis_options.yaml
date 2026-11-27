@@ -1,0 +1,13 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  language:
+    strict-casts: false
+    strict-raw-types: false
+  errors:
+    todo: ignore
+
+linter:
+  rules:
+    use_super_parameters: true
+    prefer_const_constructors: true
