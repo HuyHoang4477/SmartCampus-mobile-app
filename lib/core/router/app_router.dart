@@ -5,7 +5,16 @@ import '../../features/auth/models/user_model.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/signup_screen.dart';
 import '../../features/auth/providers/auth_provider.dart';
-import '../config/app_config.dart';
+import '../../features/chat/presentation/ai_chat_screen.dart';
+import '../../features/hitl/presentation/hitl_center_screen.dart';
+import '../../features/hitl/providers/hitl_provider.dart';
+import '../../features/rfid/presentation/corridor_rfid_screen.dart';
+import '../../features/rfid/providers/rfid_provider.dart';
+import '../../features/rooms/presentation/room_detail_screen.dart';
+import '../../features/rooms/presentation/rooms_dashboard_screen.dart';
+import '../../features/sessions/presentation/sessions_screen.dart';
+import '../../features/system/system_profile_screen.dart';
+import '../widgets/emergency_alert_listener.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = ref.watch(routerRefreshNotifierProvider);
@@ -45,8 +54,30 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SignupScreen(),
       ),
       GoRoute(
+        path: '/sessions-manage',
+        builder: (context, state) => Scaffold(
+          appBar: AppBar(title: const Text('Quản lý Ca học & Điểm danh')),
+          body: const SessionsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/rfid-manage',
+        builder: (context, state) => Scaffold(
+          appBar: AppBar(title: const Text('Duyệt Thẻ RFID Hành lang')),
+          body: const CorridorRfidScreen(),
+        ),
+      ),
+      GoRoute(
         path: '/rooms',
         builder: (context, state) => const MainShellScreen(),
+        routes: [
+          GoRoute(
+            path: ':roomId',
+            builder: (context, state) => RoomDetailScreen(
+              roomId: state.pathParameters['roomId'] ?? '',
+            ),
+          ),
+        ],
       ),
     ],
   );
@@ -76,7 +107,7 @@ class _BootSplashScreen extends StatelessWidget {
   }
 }
 
-/// RBAC-adaptive Material 3 Navigation Shell (expanded in Phases 2-4 with full feature screens).
+/// RBAC-adaptive Material 3 Navigation Shell.
 class MainShellScreen extends ConsumerStatefulWidget {
   const MainShellScreen({super.key});
 
@@ -90,23 +121,27 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
-    final endpoints = ref.watch(serverConfigProvider);
     final user = authState.user;
 
     if (user == null) {
       return const SizedBox.shrink();
     }
 
+    final pendingHitl = ref.watch(hitlControllerProvider).pendingCount;
+    final pendingRfid = ref.watch(rfidControllerProvider).pendingCount;
+
     final tabs = _buildTabsForRole(user.role);
     final safeIdx = _selectedIndex >= tabs.length ? 0 : _selectedIndex;
+    final currentTab = tabs[safeIdx];
 
-    return Scaffold(
-      appBar: AppBar(
+    return EmergencyAlertListener(
+      child: Scaffold(
+        appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              tabs[safeIdx].label,
+              currentTab.label,
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
             Text(
@@ -116,6 +151,22 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
           ],
         ),
         actions: [
+          if (user.role == CampusRole.admin)
+            IconButton(
+              tooltip: 'Quản lý Ca học & Điểm danh',
+              onPressed: () => context.push('/sessions-manage'),
+              icon: const Icon(Icons.fact_check_outlined),
+            ),
+          if (user.role == CampusRole.lecturer)
+            IconButton(
+              tooltip: 'Duyệt Thẻ RFID Hành lang',
+              onPressed: () => context.push('/rfid-manage'),
+              icon: Badge(
+                isLabelVisible: pendingRfid > 0,
+                label: Text('$pendingRfid'),
+                child: const Icon(Icons.credit_card_outlined),
+              ),
+            ),
           IconButton(
             key: const Key('shell_logout_button'),
             tooltip: 'Đăng xuất & Xóa Keystore',
@@ -126,83 +177,91 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Icon(tabs[safeIdx].icon, color: const Color(0xFF1D4ED8)),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Xin chào, ${user.displayName}',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    Chip(
-                      label: Text(user.role.vietnameseLabel),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text('REST Endpoint: ${endpoints.apiBaseUrl}'),
-                Text('WS Tunnel: ${endpoints.wsCampusUrl}'),
-                const SizedBox(height: 8),
-                Text(
-                  user.role.canControlRoom
-                      ? 'Quyền hạn: Được phép điều khiển FSM phòng, quạt và khóa cửa.'
-                      : 'Quyền hạn Sinh viên: Chế độ chỉ đọc trạng thái phòng học.',
-                  style: const TextStyle(color: Color(0xFF475569)),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      body: _buildTabBody(currentTab.id),
       bottomNavigationBar: NavigationBar(
         selectedIndex: safeIdx,
         onDestinationSelected: (idx) => setState(() => _selectedIndex = idx),
         destinations: [
           for (final t in tabs)
-            NavigationDestination(icon: Icon(t.icon), label: t.label),
+            NavigationDestination(
+              icon: _badgeWrap(t.id, Icon(t.icon), pendingHitl, pendingRfid),
+              label: t.label,
+            ),
         ],
+      ),
       ),
     );
   }
 
-  List<({String label, IconData icon})> _buildTabsForRole(CampusRole role) {
+  Widget _badgeWrap(
+    String tabId,
+    Widget icon,
+    int pendingHitl,
+    int pendingRfid,
+  ) {
+    if (tabId == 'hitl' && pendingHitl > 0) {
+      return Badge(label: Text('$pendingHitl'), child: icon);
+    }
+    if (tabId == 'rfid' && pendingRfid > 0) {
+      return Badge(label: Text('$pendingRfid'), child: icon);
+    }
+    return icon;
+  }
+
+  Widget _buildTabBody(String tabId) {
+    switch (tabId) {
+      case 'rooms':
+        return const RoomsDashboardScreen();
+      case 'hitl':
+        return const HitlCenterScreen();
+      case 'rfid':
+        return const CorridorRfidScreen();
+      case 'sessions':
+        return const SessionsScreen();
+      case 'chat':
+        return const AiChatScreen();
+      default:
+        return const SystemProfileScreen();
+    }
+  }
+
+  List<({String id, String label, IconData icon})> _buildTabsForRole(
+    CampusRole role,
+  ) {
     switch (role) {
       case CampusRole.admin:
         return const [
-          (label: 'Phòng học', icon: Icons.meeting_room_outlined),
-          (label: 'Duyệt AI', icon: Icons.bolt_outlined),
-          (label: 'Thẻ RFID', icon: Icons.credit_card_outlined),
-          (label: 'Trợ lý AI', icon: Icons.smart_toy_outlined),
-          (label: 'Hệ thống', icon: Icons.settings_outlined),
+          (
+            id: 'rooms',
+            label: 'Phòng học',
+            icon: Icons.meeting_room_outlined,
+          ),
+          (id: 'hitl', label: 'Duyệt AI', icon: Icons.bolt_outlined),
+          (id: 'rfid', label: 'Thẻ RFID', icon: Icons.credit_card_outlined),
+          (id: 'chat', label: 'Trợ lý AI', icon: Icons.smart_toy_outlined),
+          (id: 'system', label: 'Hệ thống', icon: Icons.settings_outlined),
         ];
       case CampusRole.lecturer:
         return const [
-          (label: 'Phòng học', icon: Icons.meeting_room_outlined),
-          (label: 'Ca học', icon: Icons.fact_check_outlined),
-          (label: 'Duyệt AI', icon: Icons.bolt_outlined),
-          (label: 'Trợ lý AI', icon: Icons.smart_toy_outlined),
-          (label: 'Hồ sơ', icon: Icons.person_outline),
+          (
+            id: 'rooms',
+            label: 'Phòng học',
+            icon: Icons.meeting_room_outlined,
+          ),
+          (id: 'sessions', label: 'Ca học', icon: Icons.fact_check_outlined),
+          (id: 'hitl', label: 'Duyệt AI', icon: Icons.bolt_outlined),
+          (id: 'chat', label: 'Trợ lý AI', icon: Icons.smart_toy_outlined),
+          (id: 'system', label: 'Hồ sơ', icon: Icons.person_outline),
         ];
       case CampusRole.student:
         return const [
-          (label: 'Phòng học', icon: Icons.meeting_room_outlined),
-          (label: 'Trợ lý AI', icon: Icons.smart_toy_outlined),
-          (label: 'Hồ sơ', icon: Icons.person_outline),
+          (
+            id: 'rooms',
+            label: 'Phòng học',
+            icon: Icons.meeting_room_outlined,
+          ),
+          (id: 'chat', label: 'Trợ lý AI', icon: Icons.smart_toy_outlined),
+          (id: 'system', label: 'Hồ sơ', icon: Icons.person_outline),
         ];
     }
   }

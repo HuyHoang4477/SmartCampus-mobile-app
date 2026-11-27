@@ -37,8 +37,8 @@ mobile-app/
 ├── pubspec.yaml              # Khai báo dependencies Flutter
 ├── android/                  # Dự án Android gốc chạy trên Pixel AVD (kèm debug network_security_config.xml)
 └── lib/
-    ├── main.dart             # Entrypoint & ProviderScope
-    ├── core/                 # config/ (env 10.0.2.2), network/ (dio + ws client), storage/ (secure token)
+    ├── main.dart             # Entrypoint, ProviderScope & WidgetsBindingObserver
+    ├── core/                 # config/ (10.0.2.2), network/ (dio + ws), router/, storage/ (Keystore), theme/, widgets/
     └── features/             # auth/, rooms/, hitl/, rfid/, sessions/, telemetry/, chat/, system/
 ```
 
