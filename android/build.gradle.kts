@@ -1,6 +1,4 @@
 import org.gradle.api.tasks.compile.JavaCompile
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 allprojects {
     repositories {
@@ -25,15 +23,7 @@ subprojects {
         afterEvaluate {
             tasks.withType<JavaCompile>().configureEach {
                 if (sourceCompatibility == "1.8" || sourceCompatibility == "8") {
-                    sourceCompatibility = JavaVersion.VERSION_11.toString()
-                }
-                if (targetCompatibility == "1.8" || targetCompatibility == "8") {
-                    targetCompatibility = JavaVersion.VERSION_11.toString()
-                }
-            }
-            tasks.withType<KotlinCompile>().configureEach {
-                if (compilerOptions.jvmTarget.orNull == JvmTarget.JVM_1_8) {
-                    compilerOptions.jvmTarget.set(JvmTarget.JVM_11)
+                    options.compilerArgs.add("-Xlint:-options")
                 }
             }
         }
